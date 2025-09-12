@@ -1,0 +1,175 @@
+<h1>Tìm kiếm bài viết</h1>
+
+<%= form_tag search_path, method: :get, class: 'search-form', id: 'search-form' do %>
+  <div class="form-group search-box" style="position:relative; max-width: 640px;">
+    <%= text_field_tag :query,
+                       params[:query],
+                       placeholder: 'Nhập từ khóa tìm kiếm...',
+                       class: 'form-control',
+                       id: 'q',
+                       autocomplete: 'off',
+                       'aria-autocomplete': 'list',
+                       'aria-controls': 'suggest-list',
+                       'aria-expanded': 'false',
+                       'aria-haspopup': 'listbox' %>
+
+    <!-- Dropdown suggestion -->
+    <ul id="suggest-list"
+        role="listbox"
+        class="suggestions"
+        style="position:absolute; top:100%; left:0; right:0; z-index:1000; background:#fff; border:1px solid #ddd; margin:4px 0 0; padding:0; list-style:none; max-height:260px; overflow-y:auto; display:none;">
+    </ul>
+  </div>
+
+  <div class="form-group">
+    <%= label_tag :filter_by_date, 'Lọc theo ngày:' %>
+    <%= date_field_tag :filter_by_date, params[:filter_by_date] %>
+  </div>
+
+  <div class="form-group">
+    <%= label_tag :sort_by, 'Sắp xếp theo:' %>
+    <% sort_options = [['', ''], ['Ngày tạo', 'created_at'], ['Tiêu đề', 'title']] %>
+    <%= select_tag :sort_by, options_for_select(sort_options, params[:sort_by]) %>
+
+    <% order_options = [['Giảm dần', 'desc'], ['Tăng dần', 'asc']] %>
+    <%= select_tag :sort_order, options_for_select(order_options, params[:sort_order] || 'desc') %>
+  </div>
+
+  <div class="form-group">
+    <%= submit_tag 'Tìm kiếm', class: 'btn btn-primary' %>
+  </div>
+<% end %>
+
+<hr>
+
+<% if @articles.empty? %>
+  <p>Không tìm thấy kết quả nào.</p>
+<% else %>
+  <h2>Kết quả tìm kiếm</h2>
+  <% @articles.each do |article| %>
+    <% h = (@highlights || {})[article.id] %>
+    <div>
+      <h3>
+        <% if h && h['title'].present? %>
+          <%= raw h['title'].first %>
+        <% else %>
+          <%= article.title %>
+        <% end %>
+      </h3>
+
+      <p>
+        <% if h && h['text'].present? %>
+          <%= raw h['text'].first %>
+        <% else %>
+          <%= article.text %>
+        <% end %>
+      </p>
+
+      <small>Ngày tạo: <%= article.created_at.strftime("%Y-%m-%d %H:%M") %></small>
+    </div>
+    <hr>
+  <% end %>
+<% end %>
+
+<style>
+  em { font-style: normal; background-color: yellow; }
+  #suggest-list li { padding: 8px 10px; cursor: pointer; }
+  #suggest-list li[aria-selected="true"],
+  #suggest-list li:hover { background: #f5f5f5; }
+</style>
+
+<script>
+  (function() {
+    const input   = document.getElementById('q');
+    const list    = document.getElementById('suggest-list');
+    const form    = document.getElementById('search-form');
+    const suggestUrl = '<%= suggest_search_path %>'; // /search/suggest
+    let controller = null;
+    let activeIndex = -1;
+
+    function showList(show) {
+      list.style.display = show ? 'block' : 'none';
+      input.setAttribute('aria-expanded', show ? 'true' : 'false');
+    }
+
+    function clearList() {
+      list.innerHTML = '';
+      activeIndex = -1;
+      showList(false);
+    }
+
+    function renderSuggestions(items) {
+      list.innerHTML = '';
+      items.forEach((text, i) => {
+        const li = document.createElement('li');
+        li.role = 'option';
+        li.id = 'opt-' + i;
+        li.setAttribute('aria-selected', 'false');
+        li.textContent = text;
+        li.addEventListener('mousedown', (e) => {
+          // mousedown để không mất focus trước khi click
+          e.preventDefault();
+          input.value = text;
+          clearList();
+          form.submit();
+        });
+        list.appendChild(li);
+      });
+      showList(items.length > 0);
+    }
+
+    async function fetchSuggest(q) {
+      if (controller) controller.abort();
+      controller = new AbortController();
+      try {
+        const res = await fetch(`${suggestUrl}?q=${encodeURIComponent(q)}`, { signal: controller.signal });
+        if (!res.ok) return clearList();
+        const data = await res.json();
+        renderSuggestions((data && data.suggestions) || []);
+      } catch (_) {
+        clearList();
+      }
+    }
+
+    input.addEventListener('input', (e) => {
+      const q = e.target.value.trim();
+      if (!q) return clearList();
+      fetchSuggest(q);
+    });
+
+    input.addEventListener('keydown', (e) => {
+      const items = Array.from(list.querySelectorAll('li'));
+      if (!items.length) return;
+
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        activeIndex = (activeIndex + 1) % items.length;
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        activeIndex = (activeIndex - 1 + items.length) % items.length;
+      } else if (e.key === 'Enter') {
+        if (activeIndex >= 0 && activeIndex < items.length) {
+          e.preventDefault();
+          input.value = items[activeIndex].textContent;
+          clearList();
+          form.submit();
+        }
+        return;
+      } else if (e.key === 'Escape') {
+        clearList();
+        return;
+      } else {
+        return; // các phím khác bỏ qua
+      }
+
+      items.forEach((li, idx) => li.setAttribute('aria-selected', idx === activeIndex ? 'true' : 'false'));
+      if (activeIndex >= 0) {
+        items[activeIndex].scrollIntoView({ block: 'nearest' });
+      }
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.search-box')) clearList();
+    });
+  })();
+</script>

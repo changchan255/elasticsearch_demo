@@ -1,0 +1,24 @@
+<%= form_with url: articles_path, method: :get, local: true, class: "mb-4" do |f| %>
+  <%= f.text_field :q, value: params[:q], placeholder: "Tìm bài viết...", class: "input" %>
+  <%= f.submit "Tìm", class: "btn" %>
+<% end %>
+
+<% @articles.each do |article| %>
+  <article class="mb-6">
+    <h3><%= article.title %></h3>
+    <% if (hl = @highlights[article.id]) %>
+      <div class="prose">
+        <% if hl['title'] %>
+          <div><strong>Match tiêu đề:</strong> <%= raw hl['title'].join(' ... ') %></div>
+        <% end %>
+        <% if hl['content'] %>
+          <div><strong>Match nội dung:</strong> <%= raw hl['content'].join(' ... ') %></div>
+        <% end %>
+      </div>
+    <% else %>
+      <p><%= truncate(article.content, length: 180) %></p>
+    <% end %>
+  </article>
+<% end %>
+
+<%= pagy_nav(@pagy) if @pagy %>
